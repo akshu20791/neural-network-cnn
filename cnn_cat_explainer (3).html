@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNN Cat Explainer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+:root{--bg:#0a0a0f;--surface:#13131a;--surface2:#1c1c28;--border:#2a2a3d;--accent:#7c6af7;--accent2:#f7c948;--accent3:#4fdbba;--accent4:#f76a6a;--text:#e8e8f0;--muted:#7a7a95;--mono:'Space Mono',monospace;--sans:'DM Sans',sans-serif;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden;}
+.hero{text-align:center;padding:50px 20px 36px;position:relative;}
+.hero::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:600px;height:280px;background:radial-gradient(ellipse at center,rgba(124,106,247,0.15) 0%,transparent 70%);pointer-events:none;}
+.hero-label{font-family:var(--mono);font-size:11px;letter-spacing:3px;color:var(--accent);text-transform:uppercase;margin-bottom:14px;}
+.hero h1{font-family:var(--mono);font-size:clamp(20px,4vw,38px);font-weight:700;line-height:1.2;margin-bottom:14px;}
+.hero h1 span{color:var(--accent);}
+.hero p{font-size:14px;color:var(--muted);max-width:560px;margin:0 auto;line-height:1.7;}
+.pipeline{display:flex;align-items:center;justify-content:center;gap:0;padding:0 20px 36px;flex-wrap:wrap;row-gap:8px;}
+.pipe-node{font-family:var(--mono);font-size:10px;padding:5px 10px;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--muted);white-space:nowrap;}
+.pipe-arrow{width:16px;height:1px;background:var(--border);position:relative;}
+.pipe-arrow::after{content:'›';position:absolute;right:-4px;top:-9px;color:var(--border);font-size:14px;}
+.container{max-width:960px;margin:0 auto;padding:0 20px 80px;}
+.section{margin-bottom:56px;opacity:0;transform:translateY(20px);transition:opacity 0.5s,transform 0.5s;}
+.section.visible{opacity:1;transform:translateY(0);}
+.section-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.step-num{font-family:var(--mono);font-size:11px;color:var(--accent);background:rgba(124,106,247,0.12);border:1px solid rgba(124,106,247,0.3);border-radius:4px;padding:4px 10px;white-space:nowrap;margin-top:4px;}
+.section-header h2{font-family:var(--mono);font-size:18px;font-weight:700;line-height:1.3;}
+.section-header h2 small{display:block;font-family:var(--sans);font-size:13px;color:var(--muted);font-weight:400;margin-top:4px;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:12px;}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:3px;margin-bottom:10px;letter-spacing:1px;}
+.tag-purple{background:rgba(124,106,247,0.15);color:var(--accent);border:1px solid rgba(124,106,247,0.3);}
+.tag-yellow{background:rgba(247,201,72,0.15);color:var(--accent2);border:1px solid rgba(247,201,72,0.3);}
+.tag-teal{background:rgba(79,219,186,0.15);color:var(--accent3);border:1px solid rgba(79,219,186,0.3);}
+.tag-red{background:rgba(247,106,106,0.15);color:var(--accent4);border:1px solid rgba(247,106,106,0.3);}
+.divider{height:1px;background:linear-gradient(to right,transparent,var(--border),transparent);margin:6px 0 28px;}
+.rgb-display{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:13px;}
+.rgb-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.rgb-swatch{width:14px;height:14px;border-radius:3px;flex-shrink:0;}
+.rgb-bar-bg{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+.rgb-bar{height:100%;border-radius:3px;transition:width 0.4s;}
+.matrix{display:grid;gap:3px;}
+.m3{grid-template-columns:repeat(3,46px);}
+.mcell{height:46px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700;border:1px solid var(--border);}
+.pos{background:rgba(79,219,186,0.15);color:var(--accent3);border-color:rgba(79,219,186,0.3);}
+.neg{background:rgba(247,106,106,0.15);color:var(--accent4);border-color:rgba(247,106,106,0.3);}
+.neutral{background:var(--surface2);color:var(--text);}
+.zero{background:var(--surface2);color:var(--muted);}
+.hl{box-shadow:0 0 0 2px var(--accent2);}
+.math-box{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px 16px;font-family:var(--mono);font-size:12px;color:var(--muted);line-height:2;flex:1;min-width:180px;}
+.ch-tab{padding:7px 16px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all 0.2s;color:var(--muted);}
+.ch-tab.ra{border-color:#f76a6a;color:#f76a6a;background:rgba(247,106,106,0.1);}
+.ch-tab.ga{border-color:#4fdbba;color:#4fdbba;background:rgba(79,219,186,0.1);}
+.ch-tab.ba{border-color:#7c6af7;color:#7c6af7;background:rgba(124,106,247,0.1);}
+.f-tab{padding:7px 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all 0.2s;color:var(--muted);}
+.f-tab.active{border-color:var(--accent2);color:var(--accent2);background:rgba(247,201,72,0.08);}
+.fp{display:none;} .fp.active{display:block;}
+.sub-btn{padding:6px 14px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);font-size:12px;cursor:pointer;color:var(--muted);font-family:var(--mono);}
+.sub-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(124,106,247,0.1);}
+.sp{display:none;} .sp.active{display:block;}
+.why-box{padding:12px;border-radius:8px;background:var(--surface2);border-left:3px solid var(--accent2);margin-top:10px;}
+.why-box p{font-size:13px;color:var(--muted);line-height:1.7;margin:0;}
+.ch-cell{height:34px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:700;}
+.ch-grid{display:grid;grid-template-columns:repeat(3,34px);gap:2px;}
+.vchip{width:54px;height:32px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;font-family:var(--mono);}
+.vpos{background:rgba(79,219,186,0.15);color:var(--accent3);border:1px solid rgba(79,219,186,0.3);}
+.vneg{background:rgba(247,106,106,0.15);color:var(--accent4);border:1px solid rgba(247,106,106,0.3);}
+.vzero{background:var(--surface2);color:var(--muted);border:1px solid var(--border);}
+.vkilled{opacity:0.35;text-decoration:line-through;}
+.pool-grid{display:grid;gap:3px;}
+.pool4{grid-template-columns:repeat(4,40px);}
+.pool2{grid-template-columns:repeat(2,58px);}
+.pcell{height:40px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700;border:1px solid var(--border);}
+.pcell2{height:58px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:20px;font-weight:700;border:1px solid var(--border);}
+.pq1{background:rgba(124,106,247,0.12);color:var(--accent);}
+.pq2{background:rgba(79,219,186,0.12);color:var(--accent3);}
+.pq3{background:rgba(247,201,72,0.12);color:var(--accent2);}
+.pq4{background:rgba(247,106,106,0.12);color:var(--accent4);}
+.pmax{box-shadow:0 0 0 2px white;}
+.li{position:relative;margin-bottom:14px;padding:14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;}
+.lt{font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;letter-spacing:1px;}
+.lw{font-size:13px;font-weight:500;color:var(--text);margin-bottom:3px;}
+.lc{font-size:12px;color:var(--muted);font-style:italic;}
+.ls{font-family:var(--mono);font-size:10px;color:var(--accent2);margin-top:6px;background:rgba(247,201,72,0.08);border:1px solid rgba(247,201,72,0.2);border-radius:4px;padding:2px 8px;display:inline-block;}
+.out-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.out-label{min-width:110px;font-size:13px;color:var(--text);}
+.out-bar-bg{flex:1;height:16px;background:var(--surface2);border-radius:4px;overflow:hidden;border:1px solid var(--border);}
+.out-bar{height:100%;border-radius:3px;font-family:var(--mono);font-size:10px;color:var(--bg);font-weight:700;display:flex;align-items:center;padding-left:6px;transition:width 1.2s ease;}
+.out-pct{font-family:var(--mono);font-size:12px;min-width:38px;text-align:right;}
+.winner-box{margin-top:18px;border:1px solid var(--accent3);border-radius:10px;padding:20px;background:rgba(79,219,186,0.04);text-align:center;}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="hero-label">Deep Learning — Visual Guide</div>
+  <h1>How CNN detects a <span>cat</span> — end to end</h1>
+  <p>RGB channels, 3-channel convolution, filter math (blur/sharpen/edge), sliding kernel — nothing skipped.</p>
+</div>
+<div class="pipeline">
+  <span class="pipe-node">INPUT</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">RGB SPLIT</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">CONV+FILTER</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">RELU</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">POOL</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">DEEP LAYERS</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">FLATTEN</span><div class="pipe-arrow"></div>
+  <span class="pipe-node">FC+SOFTMAX</span>
+</div>
+<div class="container">
+
+<!-- INTRO -->
+<div class="section" id="s0">
+  <div class="section-header"><div class="step-num">INTRO</div><h2>What is CNN trying to do?<small>The big picture before any math</small></h2></div>
+  <div class="card">
+    <p style="font-size:14px;color:var(--muted);line-height:1.8;margin-bottom:14px;">A computer sees an image as a huge grid of numbers — nothing else. CNN's job: take those numbers → answer <strong style="color:var(--text)">"What object is this?"</strong></p>
+    <p style="font-size:14px;color:var(--muted);line-height:1.8;margin-bottom:14px;">CNN works exactly like how YOU recognise a cat — first edges → then fur texture → then ear shape → then "CAT!" Each CNN layer builds on the previous one.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+      <div style="padding:12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);"><div class="tag tag-purple">LAYER 1</div><div style="font-size:13px;color:var(--text);margin-bottom:3px;">Edges &amp; colors</div><div style="font-size:12px;color:var(--muted);">"Orange edge here"</div></div>
+      <div style="padding:12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);"><div class="tag tag-yellow">LAYER 2</div><div style="font-size:13px;color:var(--text);margin-bottom:3px;">Textures</div><div style="font-size:12px;color:var(--muted);">"Fur-like pattern"</div></div>
+      <div style="padding:12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);"><div class="tag tag-teal">LAYER 3</div><div style="font-size:13px;color:var(--text);margin-bottom:3px;">Shapes</div><div style="font-size:12px;color:var(--muted);">"Triangular ear"</div></div>
+      <div style="padding:12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);"><div class="tag tag-red">OUTPUT</div><div style="font-size:13px;color:var(--text);margin-bottom:3px;">Decision</div><div style="font-size:12px;color:var(--muted);">"Fur+ears+whiskers=CAT"</div></div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 1: INPUT -->
+<div class="section" id="s1">
+  <div class="section-header"><div class="step-num">STEP 01</div><h2>Input: Image becomes numbers<small>Every pixel = 3 numbers (R, G, B)</small></h2></div>
+  <div class="card">
+    <div class="tag tag-purple">INPUT LAYER</div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:14px;">Cat photo resized to <strong style="color:var(--text)">224×224 pixels</strong>. Each pixel has 3 values: Red, Green, Blue (0–255). Click any pixel on the cat to inspect it.</p>
+    <div style="display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;">
+      <div>
+        <canvas id="catCanvas" width="200" height="200" style="border-radius:8px;border:1px solid var(--border);cursor:crosshair;display:block;"></canvas>
+        <p style="font-size:10px;color:var(--muted);margin-top:5px;font-family:var(--mono);">Click any pixel</p>
+      </div>
+      <div style="flex:1;min-width:200px;">
+        <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:10px;">Full image = <strong style="color:var(--text)">224×224×3 = 150,528 numbers</strong>.</p>
+        <div class="rgb-display">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:8px;letter-spacing:1px;">SELECTED PIXEL</div>
+          <div class="rgb-row"><div class="rgb-swatch" style="background:#e74c3c;"></div><span style="color:#f76a6a;min-width:14px;">R</span><div class="rgb-bar-bg"><div class="rgb-bar" id="rbar" style="background:#e74c3c;width:60%;"></div></div><span id="rval" style="min-width:28px;text-align:right;color:var(--text);">154</span></div>
+          <div class="rgb-row"><div class="rgb-swatch" style="background:#27ae60;"></div><span style="color:#4fdbba;min-width:14px;">G</span><div class="rgb-bar-bg"><div class="rgb-bar" id="gbar" style="background:#27ae60;width:35%;"></div></div><span id="gval" style="min-width:28px;text-align:right;color:var(--text);">89</span></div>
+          <div class="rgb-row"><div class="rgb-swatch" style="background:#2980b9;"></div><span style="color:#7c6af7;min-width:14px;">B</span><div class="rgb-bar-bg"><div class="rgb-bar" id="bbar" style="background:#2980b9;width:25%;"></div></div><span id="bval" style="min-width:28px;text-align:right;color:var(--text);">64</span></div>
+          <div id="pixelSwatch" style="margin-top:10px;height:32px;border-radius:6px;background:rgb(154,89,64);border:1px solid var(--border);"></div>
+          <div id="pixelNote" style="margin-top:6px;font-size:11px;color:var(--muted);">Orange-brown fur pixel</div>
+        </div>
+        <div style="margin-top:10px;padding:12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:4px;">INPUT TENSOR SHAPE</div>
+          <div style="font-family:var(--mono);font-size:16px;color:var(--accent2);">(3, 224, 224)</div>
+          <div style="font-size:12px;color:var(--muted);">channels × height × width</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 2: RGB CHANNELS -->
+<div class="section" id="s2">
+  <div class="section-header"><div class="step-num">STEP 02</div><h2>RGB Channels: 3 separate grids<small>The image is split into Red, Green, Blue — each a 2D grid of numbers</small></h2></div>
+  <div class="card">
+    <div class="tag tag-red">RGB CHANNELS</div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:14px;">A colour image is <strong style="color:var(--text)">3 grids stacked</strong>. Your 9-pixel patch (5,2,6,4,3,4,3,9,2) is <strong style="color:var(--text)">one channel</strong> of a 3×3 area. Click each tab to see what those numbers mean per channel.</p>
+
+    <!-- PATCH TABS -->
+    <div style="margin-bottom:18px;padding:14px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--accent2);margin-bottom:10px;letter-spacing:1px;">YOUR 3×3 PATCH FROM SLIDE — which channel?</div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+        <button class="ch-tab ra" onclick="patchCh('r',this)">RED</button>
+        <button class="ch-tab" onclick="patchCh('g',this)">GREEN</button>
+        <button class="ch-tab" onclick="patchCh('b',this)">BLUE</button>
+      </div>
+      <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;">
+        <div>
+          <div id="patchLabel" style="font-size:11px;color:#f76a6a;font-family:var(--mono);margin-bottom:6px;">RED CHANNEL VALUES</div>
+          <div class="matrix m3" id="patchGrid"></div>
+        </div>
+        <div style="flex:1;min-width:180px;" id="patchExplain">
+          <p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0;">These numbers = how much <strong style="color:#f76a6a">red</strong> in each pixel. Value 9 = very bright red. Value 2 = almost no red. The same 3×3 area has its own separate Green and Blue grids with different values.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAT CHANNEL VIEW -->
+    <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">See the full cat image through each colour lens:</p>
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+      <button class="ch-tab ra" onclick="showCh('r',this)">RED CHANNEL</button>
+      <button class="ch-tab" onclick="showCh('g',this)">GREEN CHANNEL</button>
+      <button class="ch-tab" onclick="showCh('b',this)">BLUE CHANNEL</button>
+      <button class="ch-tab" onclick="showCh('all',this)">COMBINED (original)</button>
+    </div>
+    <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-bottom:18px;">
+      <div>
+        <canvas id="chCanvas" width="200" height="200" style="border-radius:8px;border:1px solid var(--border);display:block;"></canvas>
+        <div id="chCaption" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:5px;">Red channel — orange fur = bright</div>
+      </div>
+      <div style="flex:1;min-width:200px;" id="chExplain">
+        <p style="font-size:13px;color:var(--muted);line-height:1.8;">The <strong style="color:#f76a6a">Red channel</strong>: cat's orange-brown fur = HIGH red (bright). Blue sky = LOW red (dark). CNN reads this grid to find warm-coloured areas.</p>
+      </div>
+    </div>
+
+    <!-- 3 GRIDS SIDE BY SIDE -->
+    <div style="padding:14px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:12px;letter-spacing:1px;">HOW THE IMAGE LIVES IN MEMORY — 3 GRIDS STACKED</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;">
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#f76a6a;margin-bottom:6px;letter-spacing:1px;">RED</div>
+          <div class="ch-grid" id="rg3"></div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono);">fur=high, sky=low</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#4fdbba;margin-bottom:6px;letter-spacing:1px;">GREEN</div>
+          <div class="ch-grid" id="gg3"></div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono);">medium tones</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#7c6af7;margin-bottom:6px;letter-spacing:1px;">BLUE</div>
+          <div class="ch-grid" id="bg3"></div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono);">sky=high, fur=low</div>
+        </div>
+        <div style="flex:1;min-width:160px;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--border);">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--accent2);margin-bottom:8px;">KEY POINT</div>
+          <p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0;">One CNN kernel has <strong style="color:var(--text)">3 slices</strong> — one per channel. Each slice processes its channel independently. Results are <strong style="color:var(--text)">summed</strong> to get one output.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 3: CONVOLUTION -->
+<div class="section" id="s3">
+  <div class="section-header"><div class="step-num">STEP 03</div><h2>Convolution: The sliding filter<small>Multiply, sum, slide — on all 3 channels</small></h2></div>
+  <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+    <button class="sub-btn active" onclick="showSub(0,this)">3a: Single channel math</button>
+    <button class="sub-btn" onclick="showSub(1,this)">3b: All 3 channels together</button>
+    <button class="sub-btn" onclick="showSub(2,this)">3c: Sliding window live</button>
+  </div>
+
+  <!-- 3a -->
+  <div class="sp active" id="sp0">
+    <div class="card">
+      <div class="tag tag-purple">ONE CHANNEL MATH</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:16px;">The 3×3 kernel sits on a 3×3 patch. Each kernel value multiplies the pixel below it. All 9 products are summed → one output number. This repeats at every position across the image.</p>
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;font-family:var(--mono);">IMAGE PATCH (Red channel)</div>
+          <div class="matrix m3">
+            <div class="mcell neutral">5</div><div class="mcell neutral">2</div><div class="mcell neutral">6</div>
+            <div class="mcell neutral">4</div><div class="mcell neutral hl">3</div><div class="mcell neutral">4</div>
+            <div class="mcell neutral">3</div><div class="mcell neutral">9</div><div class="mcell neutral">2</div>
+          </div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">×</div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;font-family:var(--mono);">KERNEL</div>
+          <div class="matrix m3">
+            <div class="mcell neg">-1</div><div class="mcell zero">0</div><div class="mcell pos">+1</div>
+            <div class="mcell neg">-1</div><div class="mcell pos">+1</div><div class="mcell pos">+1</div>
+            <div class="mcell neg">-1</div><div class="mcell neg">-2</div><div class="mcell zero">0</div>
+          </div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">=</div>
+        <div class="math-box">
+          <div style="color:var(--accent4);">(-1×5)+(0×2)+(1×6) =  1</div>
+          <div style="color:var(--accent3);">(-1×4)+(1×3)+(1×4) =  3</div>
+          <div style="color:var(--accent4);">(-1×3)+(-2×9)+(0×2) = -21</div>
+          <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:8px;">Sum = 1+3-21 = <span style="color:var(--accent2);font-size:18px;">-17</span></div>
+          <div style="font-size:11px;margin-top:4px;color:var(--accent4);">Negative → no strong edge at this position</div>
+        </div>
+      </div>
+      <div class="why-box" style="margin-top:14px;"><p><strong style="color:var(--text)">Why multiply and sum?</strong> The kernel values are designed so that when the pixel pattern below matches what the kernel detects (e.g. dark-left to bright-right = vertical edge), positive values dominate → large output. No match → positives and negatives cancel → near zero.</p></div>
+    </div>
+  </div>
+
+  <!-- 3b -->
+  <div class="sp" id="sp1">
+    <div class="card">
+      <div class="tag tag-purple">ALL 3 CHANNELS TOGETHER</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:16px;">The kernel has <strong style="color:var(--text)">3 slices</strong> — one per channel. Each slice processes its channel independently. The 3 results are <strong style="color:var(--text)">added together</strong> → one final output number. So one 3×3 kernel is actually 3×3×3 = <strong style="color:var(--text)">27 weights</strong>.</p>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#f76a6a;margin-bottom:6px;">RED CHANNEL</div>
+          <div class="matrix m3" style="grid-template-columns:repeat(3,38px);">
+            <div class="mcell" style="height:38px;background:rgba(231,76,60,0.3);color:#f76a6a;border-color:rgba(247,106,106,0.3);">5</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.1);color:#f76a6a;border-color:rgba(247,106,106,0.2);">2</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.35);color:#f76a6a;border-color:rgba(247,106,106,0.3);">6</div>
+            <div class="mcell" style="height:38px;background:rgba(231,76,60,0.25);color:#f76a6a;border-color:rgba(247,106,106,0.3);">4</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.2);color:#f76a6a;border-color:rgba(247,106,106,0.3);">3</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.25);color:#f76a6a;border-color:rgba(247,106,106,0.3);">4</div>
+            <div class="mcell" style="height:38px;background:rgba(231,76,60,0.2);color:#f76a6a;border-color:rgba(247,106,106,0.3);">3</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.55);color:#f76a6a;border-color:rgba(247,106,106,0.4);">9</div><div class="mcell" style="height:38px;background:rgba(231,76,60,0.1);color:#f76a6a;border-color:rgba(247,106,106,0.2);">2</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:#f76a6a;margin-top:6px;">× R-kernel = <strong>-17</strong></div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">+</div>
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#4fdbba;margin-bottom:6px;">GREEN CHANNEL</div>
+          <div class="matrix m3" style="grid-template-columns:repeat(3,38px);">
+            <div class="mcell" style="height:38px;background:rgba(39,174,96,0.25);color:#4fdbba;border-color:rgba(79,219,186,0.3);">8</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.15);color:#4fdbba;border-color:rgba(79,219,186,0.2);">3</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.1);color:#4fdbba;border-color:rgba(79,219,186,0.2);">1</div>
+            <div class="mcell" style="height:38px;background:rgba(39,174,96,0.35);color:#4fdbba;border-color:rgba(79,219,186,0.3);">6</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.5);color:#4fdbba;border-color:rgba(79,219,186,0.4);">9</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.1);color:#4fdbba;border-color:rgba(79,219,186,0.2);">2</div>
+            <div class="mcell" style="height:38px;background:rgba(39,174,96,0.25);color:#4fdbba;border-color:rgba(79,219,186,0.3);">4</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.3);color:#4fdbba;border-color:rgba(79,219,186,0.3);">5</div><div class="mcell" style="height:38px;background:rgba(39,174,96,0.4);color:#4fdbba;border-color:rgba(79,219,186,0.3);">7</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:#4fdbba;margin-top:6px;">× G-kernel = <strong>+8</strong></div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">+</div>
+        <div style="text-align:center;">
+          <div style="font-family:var(--mono);font-size:10px;color:#7c6af7;margin-bottom:6px;">BLUE CHANNEL</div>
+          <div class="matrix m3" style="grid-template-columns:repeat(3,38px);">
+            <div class="mcell" style="height:38px;background:rgba(41,128,185,0.1);color:#7c6af7;border-color:rgba(124,106,247,0.2);">2</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.4);color:#7c6af7;border-color:rgba(124,106,247,0.3);">7</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.25);color:#7c6af7;border-color:rgba(124,106,247,0.3);">4</div>
+            <div class="mcell" style="height:38px;background:rgba(41,128,185,0.3);color:#7c6af7;border-color:rgba(124,106,247,0.3);">5</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.1);color:#7c6af7;border-color:rgba(124,106,247,0.2);">1</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.5);color:#7c6af7;border-color:rgba(124,106,247,0.4);">8</div>
+            <div class="mcell" style="height:38px;background:rgba(41,128,185,0.2);color:#7c6af7;border-color:rgba(124,106,247,0.3);">3</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.35);color:#7c6af7;border-color:rgba(124,106,247,0.3);">6</div><div class="mcell" style="height:38px;background:rgba(41,128,185,0.1);color:#7c6af7;border-color:rgba(124,106,247,0.2);">2</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:#7c6af7;margin-top:6px;">× B-kernel = <strong>+5</strong></div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">=</div>
+        <div style="padding:16px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);text-align:center;min-width:130px;">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:6px;">FINAL OUTPUT</div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--muted);">R + G + B</div>
+          <div style="font-family:var(--mono);font-size:24px;color:var(--accent2);margin:6px 0;">-4</div>
+          <div style="font-size:11px;color:var(--muted);">-17+8+5 = -4<br>→ written to feature map</div>
+        </div>
+      </div>
+      <div class="why-box" style="margin-top:14px;"><p><strong style="color:var(--text)">Your slide's 9 pixels (5,2,6,4,3,4,3,9,2)</strong> = ONE channel of ONE 3×3 patch. The real kernel does this math on all 3 channels simultaneously, then sums them. 32 different kernels run in parallel → 32 feature maps.</p></div>
+    </div>
+  </div>
+
+  <!-- 3c -->
+  <div class="sp" id="sp2">
+    <div class="card">
+      <div class="tag tag-purple">SLIDING WINDOW LIVE</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:14px;">The kernel slides one pixel at a time across the full image. Click Next to move it and watch the output feature map build up.</p>
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">7×7 IMAGE — blue = kernel position</div>
+          <div id="slideGrid" style="display:grid;grid-template-columns:repeat(7,34px);gap:2px;"></div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button onclick="slide(-1)" style="padding:5px 12px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-family:var(--mono);font-size:11px;">← PREV</button>
+            <button onclick="slide(1)" style="padding:5px 12px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-family:var(--mono);font-size:11px;">NEXT →</button>
+          </div>
+          <div id="slidePos" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:6px;"></div>
+        </div>
+        <div style="flex:1;min-width:190px;">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">COMPUTATION</div>
+          <div id="slideCalc" class="math-box" style="font-size:11px;line-height:1.9;min-height:100px;"></div>
+          <div style="margin-top:10px;">
+            <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:6px;">OUTPUT FEATURE MAP (5×5)</div>
+            <div id="outGrid" style="display:grid;grid-template-columns:repeat(5,30px);gap:2px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 4: FILTERS -->
+<div class="section" id="s4">
+  <div class="section-header"><div class="step-num">STEP 04</div><h2>Filters: how Blur, Sharpen &amp; Edge are built<small>The math and logic behind each filter</small></h2></div>
+  <div class="card">
+    <div class="tag tag-yellow">FILTER DESIGN</div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:14px;">A filter is just a 3×3 grid of numbers. Classical filters are hand-crafted by mathematicians. In CNN, they are <strong style="color:var(--text)">learned automatically</strong> during training. Pick a filter:</p>
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+      <button class="f-tab active" onclick="showF('blur',this)">BLUR</button>
+      <button class="f-tab" onclick="showF('sharpen',this)">SHARPEN</button>
+      <button class="f-tab" onclick="showF('edgeH',this)">EDGE (H)</button>
+      <button class="f-tab" onclick="showF('edgeV',this)">EDGE (V)</button>
+      <button class="f-tab" onclick="showF('identity',this)">IDENTITY</button>
+    </div>
+
+    <div class="fp active" id="fp-blur">
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">BLUR KERNEL</div>
+          <div class="matrix m3">
+            <div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div>
+            <div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.18);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div>
+            <div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div><div class="mcell" style="background:rgba(247,201,72,0.1);color:var(--accent2);">1/9</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono);">All 9 values = 0.111</div>
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.9;">
+            Cat fur pixel (centre=200, neighbors≈190):<br>
+            Output = (190+190+190+190+200+190+190+190+190) / 9<br>
+            = <span style="color:var(--accent2);">192</span> — very close to original<br>
+            <span style="font-size:11px;">Sharp edges: centre=200, neighbor=30 → avg=105 (smoothed!)</span>
+          </div>
+          <div class="why-box"><p><strong style="color:var(--text)">Logic:</strong> All weights equal (1/9). Output = simple average of 3×3 neighbourhood. Flat areas: unchanged. Sharp transitions: averaged down → blurred. Sum of all weights = 1, so overall brightness is preserved.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fp" id="fp-sharpen">
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">SHARPEN KERNEL</div>
+          <div class="matrix m3">
+            <div class="mcell zero">0</div><div class="mcell neg">-1</div><div class="mcell zero">0</div>
+            <div class="mcell neg">-1</div><div class="mcell pos" style="font-size:16px;">+5</div><div class="mcell neg">-1</div>
+            <div class="mcell zero">0</div><div class="mcell neg">-1</div><div class="mcell zero">0</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono);">Centre=+5, cross=-1, corners=0</div>
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.9;">
+            Cat whisker pixel (bright=200, dark fur neighbors=60):<br>
+            Output = 5×200 - 1×60 - 1×60 - 1×60 - 1×60<br>
+            = 1000 - 240 = <span style="color:var(--accent2);">760</span> → clipped to 255<br>
+            Flat fur pixel (centre=80, neighbors≈80):<br>
+            = 5×80 - 4×80 = 400-320 = <span style="color:var(--accent2);">80</span> → unchanged!
+          </div>
+          <div class="why-box"><p><strong style="color:var(--text)">Logic:</strong> Centre is boosted (×5). 4 direct neighbours each subtract 1. If centre differs from neighbours (an edge/detail) → difference amplified = sharper. If all pixels similar (flat area) → 5×c - 4×c = c → no change. Sum=1, brightness preserved.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fp" id="fp-edgeH">
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">HORIZONTAL EDGE (Sobel)</div>
+          <div class="matrix m3">
+            <div class="mcell neg">-1</div><div class="mcell neg">-2</div><div class="mcell neg">-1</div>
+            <div class="mcell zero">0</div><div class="mcell zero">0</div><div class="mcell zero">0</div>
+            <div class="mcell pos">+1</div><div class="mcell pos">+2</div><div class="mcell pos">+1</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono);">Top=-1,-2,-1 | Mid=0 | Bot=+1,+2,+1</div>
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.9;">
+            At cat's head-sky boundary (top=sky=20, bot=fur=200):<br>
+            Top: (-1×20)+(-2×22)+(-1×20) = -82<br>
+            Mid: 0<br>
+            Bot: (+1×200)+(+2×205)+(+1×200) = 810<br>
+            Total = <span style="color:var(--accent2);">+728</span> → strong horizontal edge!<br>
+            Flat fur area (all≈190): (-190×4)+(+190×4) = <span style="color:var(--accent3);">0</span>
+          </div>
+          <div class="why-box"><p><strong style="color:var(--text)">Logic:</strong> Top row negative weights, bottom row positive weights. When top pixels are DARK (sky) and bottom pixels are BRIGHT (fur) → negatives kill dark, positives boost bright → large positive output = horizontal edge found. Flat areas cancel to zero. Sum of kernel = 0.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fp" id="fp-edgeV">
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">VERTICAL EDGE (Sobel)</div>
+          <div class="matrix m3">
+            <div class="mcell neg">-1</div><div class="mcell zero">0</div><div class="mcell pos">+1</div>
+            <div class="mcell neg">-2</div><div class="mcell zero">0</div><div class="mcell pos">+2</div>
+            <div class="mcell neg">-1</div><div class="mcell zero">0</div><div class="mcell pos">+1</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono);">Left=-1,-2,-1 | Mid=0 | Right=+1,+2,+1</div>
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.9;">
+            At cat's face left boundary (left=sky=20, right=fur=200):<br>
+            Left: (-1×20)+(-2×20)+(-1×20) = -80<br>
+            Mid: 0<br>
+            Right: (+1×200)+(+2×200)+(+1×200) = +800<br>
+            Total = <span style="color:var(--accent2);">+720</span> → strong vertical edge!<br>
+            Flat area: left≈right → cancels to <span style="color:var(--accent3);">0</span>
+          </div>
+          <div class="why-box"><p><strong style="color:var(--text)">Logic:</strong> Exactly same idea as horizontal, rotated 90°. Left col negative, right col positive. Detects left→right brightness changes = vertical edges (cat face outline, ear sides, whiskers). Sum = 0.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fp" id="fp-identity">
+      <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">IDENTITY KERNEL</div>
+          <div class="matrix m3">
+            <div class="mcell zero">0</div><div class="mcell zero">0</div><div class="mcell zero">0</div>
+            <div class="mcell zero">0</div><div class="mcell pos">+1</div><div class="mcell zero">0</div>
+            <div class="mcell zero">0</div><div class="mcell zero">0</div><div class="mcell zero">0</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono);">Centre=1, all others=0</div>
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.9;">
+            Any pixel (centre=150, neighbors=anything):<br>
+            Output = 0×all_neighbors + 1×150<br>
+            = <span style="color:var(--accent2);">150</span> — exactly the centre pixel<br>
+            Image passes through 100% unchanged.
+          </div>
+          <div class="why-box"><p><strong style="color:var(--text)">Purpose:</strong> The baseline. All other filters are modifications of this. In CNN training, kernels often start near identity and gradually shift to detect useful features. Applying identity confirms the convolution math is correct.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:18px;overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="border-bottom:1px solid var(--border);">
+          <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">FILTER</th>
+          <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">RULE</th>
+          <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">DETECTS ON CAT</th>
+          <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">KERNEL SUM</th>
+        </tr></thead>
+        <tbody>
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;color:var(--accent2);">Blur</td><td style="padding:8px;color:var(--muted);font-family:var(--mono);font-size:11px;">all = 1/9</td><td style="padding:8px;color:var(--muted);">Smooths fur noise</td><td style="padding:8px;color:var(--accent3);">= 1 (brightness kept)</td></tr>
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;color:var(--accent2);">Sharpen</td><td style="padding:8px;color:var(--muted);font-family:var(--mono);font-size:11px;">centre=5, cross=-1</td><td style="padding:8px;color:var(--muted);">Whiskers, fur stripes crisper</td><td style="padding:8px;color:var(--accent3);">= 1 (brightness kept)</td></tr>
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;color:var(--accent2);">Edge H</td><td style="padding:8px;color:var(--muted);font-family:var(--mono);font-size:11px;">top=neg, bot=pos</td><td style="padding:8px;color:var(--muted);">Head top, fur stripe lines</td><td style="padding:8px;color:var(--accent4);">= 0 (flat→zero)</td></tr>
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;color:var(--accent2);">Edge V</td><td style="padding:8px;color:var(--muted);font-family:var(--mono);font-size:11px;">left=neg, right=pos</td><td style="padding:8px;color:var(--muted);">Face outline, whiskers</td><td style="padding:8px;color:var(--accent4);">= 0 (flat→zero)</td></tr>
+          <tr><td style="padding:8px;color:var(--accent2);">Identity</td><td style="padding:8px;color:var(--muted);font-family:var(--mono);font-size:11px;">centre=1, rest=0</td><td style="padding:8px;color:var(--muted);">No change — baseline</td><td style="padding:8px;color:var(--accent3);">= 1 (brightness kept)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 5: RELU -->
+<div class="section" id="s5">
+  <div class="section-header"><div class="step-num">STEP 05</div><h2>ReLU: Kill the negatives<small>f(x) = max(0, x) — keep signals that say "feature found"</small></h2></div>
+  <div class="card">
+    <div class="tag tag-yellow">ACTIVATION</div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:16px;">After convolution, negative = feature NOT here, positive = feature FOUND. We only care about what IS present. ReLU kills all negatives.</p>
+    <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:center;">
+      <div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px;font-family:var(--mono);">BEFORE</div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vneg">-8</div><span style="font-size:12px;color:var(--muted);">No whisker here</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vneg">-3</div><span style="font-size:12px;color:var(--muted);">No edge here</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vzero">0</div><span style="font-size:12px;color:var(--muted);">Nothing</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vpos">+4</div><span style="font-size:12px;color:var(--muted);">Weak fur signal</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vpos">+9</div><span style="font-size:12px;color:var(--muted);">Strong ear edge!</span></div>
+        </div>
+      </div>
+      <div style="font-size:24px;color:var(--muted);text-align:center;">→<br><span style="font-size:11px;font-family:var(--mono);">max(0,x)</span></div>
+      <div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px;font-family:var(--mono);">AFTER</div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vzero vkilled">0</div><span style="font-size:12px;color:var(--muted);opacity:0.5;">Killed (was -8)</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vzero vkilled">0</div><span style="font-size:12px;color:var(--muted);opacity:0.5;">Killed (was -3)</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vzero vkilled">0</div><span style="font-size:12px;color:var(--muted);opacity:0.5;">Killed</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vpos">+4</div><span style="font-size:12px;color:var(--accent3);">Kept ✓</span></div>
+          <div style="display:flex;align-items:center;gap:8px;"><div class="vchip vpos" style="background:rgba(79,219,186,0.3);">+9</div><span style="font-size:12px;color:var(--accent3);">Kept ✓ strong!</span></div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:170px;padding:14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);">
+        <div style="font-family:var(--mono);font-size:10px;color:var(--accent2);margin-bottom:6px;">WHY NON-LINEARITY?</div>
+        <p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0;">Without ReLU, stacking layers = one big linear multiplication. ReLU lets CNN learn complex curves: cat ear shape vs dog ear vs fox ear — things no linear function can separate.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 6: POOLING -->
+<div class="section" id="s6">
+  <div class="section-header"><div class="step-num">STEP 06</div><h2>Max Pooling: Shrink, keep best<small>2×2 window, take max → half the size, all key signals kept</small></h2></div>
+  <div class="card">
+    <div class="tag tag-teal">POOLING</div>
+    <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">BEFORE (4×4)</div>
+        <div class="pool-grid pool4">
+          <div class="pcell pq1">3</div><div class="pcell pq1 pmax">7</div><div class="pcell pq2">2</div><div class="pcell pq2 pmax">8</div>
+          <div class="pcell pq1">5</div><div class="pcell pq1">1</div><div class="pcell pq2">4</div><div class="pcell pq2">6</div>
+          <div class="pcell pq3 pmax">9</div><div class="pcell pq3">2</div><div class="pcell pq4">1</div><div class="pcell pq4 pmax">5</div>
+          <div class="pcell pq3">4</div><div class="pcell pq3">6</div><div class="pcell pq4">3</div><div class="pcell pq4">2</div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-top:5px;">White ring = max in each 2×2 zone</p>
+      </div>
+      <div style="font-size:20px;color:var(--muted);">→</div>
+      <div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);">AFTER (2×2)</div>
+        <div class="pool-grid pool2">
+          <div class="pcell2 pq1">7</div><div class="pcell2 pq2">8</div>
+          <div class="pcell2 pq3">9</div><div class="pcell2 pq4">5</div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-top:5px;">222→111 pixels</p>
+      </div>
+      <div style="flex:1;min-width:170px;padding:14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);">
+        <p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0;">Cat ear edge detected anywhere in 2×2 block? We keep it. Exact pixel position irrelevant — just "ear is in this region." Makes CNN <strong style="color:var(--text)">position-tolerant</strong>. Even if cat shifts 1px left, CNN still detects it.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 7: DEEP LAYERS -->
+<div class="section" id="s7">
+  <div class="section-header"><div class="step-num">STEP 07</div><h2>Deeper layers: building complexity<small>Each round sees bigger picture</small></h2></div>
+  <div class="card">
+    <div style="border-left:2px solid var(--accent);padding-left:18px;">
+      <div class="li"><div class="lt">CONV BLOCK 1 — (32, 111, 111)</div><div class="lw">Edges, color blobs, simple lines</div><div class="lc">"Orange edge at position (45,30)"</div><div class="ls">32 kernels × 3 channels = 96 weight slices</div></div>
+      <div class="li"><div class="lt">CONV BLOCK 2 — (64, 55, 55)</div><div class="lw">Textures — fur pattern, stripes</div><div class="lc">"Repeating diagonal fur stripe in upper-left"</div><div class="ls">64 kernels — each reads all 32 prev maps</div></div>
+      <div class="li"><div class="lt">CONV BLOCK 3 — (128, 27, 27)</div><div class="lw">Shapes — ear triangles, eye circles, whiskers</div><div class="lc">"Triangular pointy shape at top = ear"</div><div class="ls">128 kernels — shapes from textures</div></div>
+      <div class="li"><div class="lt">CONV BLOCK 4 — (256, 13, 13)</div><div class="lw">Object parts — face, body, paw</div><div class="lc">"Two triangular ears + round face = cat head"</div><div class="ls">256 kernels — parts from shapes</div></div>
+      <div class="li" style="margin-bottom:0;"><div class="lt">CONV BLOCK 5 — (512, 7, 7)</div><div class="lw">High-level concepts</div><div class="lc">"Furry body + slit eyes + pointed ears + whiskers = FELINE"</div><div class="ls">512 kernels — identity from parts</div></div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- STEP 8: OUTPUT -->
+<div class="section" id="s8">
+  <div class="section-header"><div class="step-num">STEP 08</div><h2>Flatten + FC + Softmax → Answer<small>25,088-number fingerprint → class probabilities</small></h2></div>
+  <div class="card">
+    <div class="tag tag-teal">OUTPUT</div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:14px;">(512,7,7) tensor flattened to <strong style="color:var(--text)">25,088 numbers</strong>. Two Dense layers (25088→4096→1000). Softmax converts raw scores to probabilities summing to 100%.</p>
+    <div id="outputBars"></div>
+    <div class="winner-box" id="winnerBox" style="opacity:0;transform:scale(0.95);transition:all 0.5s;">
+      <div style="font-family:var(--mono);font-size:11px;color:var(--accent3);letter-spacing:2px;margin-bottom:8px;">CNN FINAL ANSWER</div>
+      <div style="font-family:var(--mono);font-size:26px;font-weight:700;margin-bottom:8px;">🐱 TABBY CAT</div>
+      <div style="font-size:13px;color:var(--muted);">Evidence: <strong style="color:var(--text)">triangular ears</strong> · <strong style="color:var(--text)">orange striped fur</strong> · <strong style="color:var(--text)">slit pupils</strong> · <strong style="color:var(--text)">whiskers</strong> · <strong style="color:var(--text)">round face</strong><br><br>3 RGB channels × 32 kernels → 5 conv blocks → flatten → Dense → <strong style="color:var(--accent3);">96% confident</strong></div>
+    </div>
+  </div>
+</div>
+<div class="divider"></div>
+
+<!-- SUMMARY -->
+<div class="section" id="s9">
+  <div class="section-header"><div class="step-num">SUMMARY</div><h2>Full journey — one table</h2></div>
+  <div class="card"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">
+    <thead><tr style="border-bottom:1px solid var(--border);">
+      <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">STEP</th>
+      <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">OPERATION</th>
+      <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">SHAPE</th>
+      <th style="text-align:left;padding:8px;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;">WHAT CNN LEARNS</th>
+    </tr></thead>
+    <tbody>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">01</td><td style="padding:8px;color:var(--text);">Input image</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(3,224,224)</td><td style="padding:8px;color:var(--muted);">150,528 raw numbers</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">02</td><td style="padding:8px;color:var(--text);">RGB split</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">3×(224,224)</td><td style="padding:8px;color:var(--muted);">Red/Green/Blue grids separated</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">03</td><td style="padding:8px;color:var(--text);">Conv1 (32 kernels)</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(32,222,222)</td><td style="padding:8px;color:var(--muted);">Edges, color patches</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">04</td><td style="padding:8px;color:var(--text);">ReLU</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(32,222,222)</td><td style="padding:8px;color:var(--muted);">Negatives killed</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">05</td><td style="padding:8px;color:var(--text);">MaxPool</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(32,111,111)</td><td style="padding:8px;color:var(--muted);">Halved, position-tolerant</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">06-09</td><td style="padding:8px;color:var(--text);">Conv2-5+ReLU+Pool</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">→(512,7,7)</td><td style="padding:8px;color:var(--muted);">Texture→shape→parts→concept</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">10</td><td style="padding:8px;color:var(--text);">Flatten</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(25,088)</td><td style="padding:8px;color:var(--muted);">Cat's fingerprint</td></tr>
+      <tr style="border-bottom:1px solid var(--border);"><td style="padding:8px;font-family:var(--mono);color:var(--accent);">11</td><td style="padding:8px;color:var(--text);">FC+FC</td><td style="padding:8px;font-family:var(--mono);color:var(--accent2);">(4096)→(1000)</td><td style="padding:8px;color:var(--muted);">Compare vs all classes</td></tr>
+      <tr><td style="padding:8px;font-family:var(--mono);color:var(--accent3);">12</td><td style="padding:8px;color:var(--text);font-weight:500;">Softmax → Answer</td><td style="padding:8px;font-family:var(--mono);color:var(--accent3);">(1000 probs)</td><td style="padding:8px;color:var(--accent3);font-weight:500;">🐱 Tabby Cat 96%</td></tr>
+    </tbody>
+  </table></div></div>
+</div>
+
+</div><!-- /container -->
+<script>
+/* CAT CANVAS */
+const canvas=document.getElementById('catCanvas'),ctx=canvas.getContext('2d');
+function drawCat(){
+  const bg=ctx.createLinearGradient(0,0,0,200);bg.addColorStop(0,'#8ab4d4');bg.addColorStop(1,'#c8a87a');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,200,200);
+  ctx.fillStyle='#c17f3e';ctx.beginPath();ctx.ellipse(100,145,65,60,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#d4904a';ctx.beginPath();ctx.arc(100,80,52,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#c17f3e';ctx.beginPath();ctx.moveTo(55,50);ctx.lineTo(40,15);ctx.lineTo(78,38);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e8a0a0';ctx.beginPath();ctx.moveTo(58,47);ctx.lineTo(46,22);ctx.lineTo(74,40);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#c17f3e';ctx.beginPath();ctx.moveTo(145,50);ctx.lineTo(160,15);ctx.lineTo(122,38);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e8a0a0';ctx.beginPath();ctx.moveTo(142,47);ctx.lineTo(154,22);ctx.lineTo(126,40);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#9a6030';ctx.lineWidth=2;
+  [[75,55,75,45,80,40,80,30],[85,52,85,42,90,37,90,27],[95,50,95,40,100,35,100,25]].forEach(p=>{ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.bezierCurveTo(p[2],p[3],p[4],p[5],p[6],p[7]);ctx.stroke();});
+  ctx.fillStyle='#1a1a1a';ctx.beginPath();ctx.ellipse(80,75,12,10,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(120,75,12,10,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#2ecc71';ctx.beginPath();ctx.ellipse(80,75,10,8,-0.1,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(120,75,10,8,0.1,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#1a1a1a';ctx.beginPath();ctx.ellipse(80,75,3,8,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(120,75,3,8,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='white';ctx.beginPath();ctx.arc(83,71,3,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(123,71,3,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#e88080';ctx.beginPath();ctx.moveTo(100,92);ctx.lineTo(94,98);ctx.lineTo(106,98);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#c06060';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(100,98);ctx.lineTo(93,106);ctx.stroke();ctx.beginPath();ctx.moveTo(100,98);ctx.lineTo(107,106);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.8)';ctx.lineWidth=1;
+  [[92,96,50,88],[92,100,48,100],[92,104,52,112],[108,96,150,88],[108,100,152,100],[108,104,148,112]].forEach(w=>{ctx.beginPath();ctx.moveTo(w[0],w[1]);ctx.lineTo(w[2],w[3]);ctx.stroke();});
+  ctx.strokeStyle='#9a6030';ctx.lineWidth=2;
+  [[75,130,90,160],[95,125,100,158],[115,128,110,160],[130,135,125,162]].forEach(s=>{ctx.beginPath();ctx.moveTo(s[0],s[1]);ctx.lineTo(s[2],s[3]);ctx.stroke();});
+  ctx.fillStyle='#c17f3e';ctx.beginPath();ctx.ellipse(68,190,22,14,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(132,190,22,14,0,0,Math.PI*2);ctx.fill();
+}
+drawCat();
+canvas.addEventListener('click',function(e){
+  const rect=canvas.getBoundingClientRect();
+  const x=Math.round((e.clientX-rect.left)*(200/rect.width));
+  const y=Math.round((e.clientY-rect.top)*(200/rect.height));
+  const d=ctx.getImageData(x,y,1,1).data;
+  const r=d[0],g=d[1],b=d[2];
+  document.getElementById('rbar').style.width=(r/255*100)+'%';
+  document.getElementById('gbar').style.width=(g/255*100)+'%';
+  document.getElementById('bbar').style.width=(b/255*100)+'%';
+  document.getElementById('rval').textContent=r;document.getElementById('gval').textContent=g;document.getElementById('bval').textContent=b;
+  document.getElementById('pixelSwatch').style.background='rgb('+r+','+g+','+b+')';
+  const note=y<60?'Sky background pixel':y<100&&Math.abs(x-100)<55?'Head/fur pixel':(y>=70&&y<=90&&(Math.abs(x-80)<14||Math.abs(x-120)<14))?'Eye pixel':(y>=90&&Math.abs(x-100)<12)?'Nose pixel':'Fur pixel rgb('+r+','+g+','+b+')';
+  document.getElementById('pixelNote').textContent=note;
+});
+
+/* CHANNEL CANVAS */
+const chCanvas=document.getElementById('chCanvas'),chCtx=chCanvas.getContext('2d');
+function drawChannel(ch){
+  drawCat();
+  const img=ctx.getImageData(0,0,200,200);
+  const out=chCtx.createImageData(200,200);
+  for(let i=0;i<img.data.length;i+=4){
+    const r=img.data[i],g=img.data[i+1],b=img.data[i+2];
+    if(ch==='r'){out.data[i]=r;out.data[i+1]=0;out.data[i+2]=0;}
+    else if(ch==='g'){out.data[i]=0;out.data[i+1]=g;out.data[i+2]=0;}
+    else if(ch==='b'){out.data[i]=0;out.data[i+1]=0;out.data[i+2]=b;}
+    else{out.data[i]=r;out.data[i+1]=g;out.data[i+2]=b;}
+    out.data[i+3]=255;
+  }
+  chCtx.putImageData(out,0,0);
+}
+drawChannel('r');
+const chExp={
+  r:'<p style="font-size:13px;color:var(--muted);line-height:1.8;"><strong style="color:#f76a6a">Red channel:</strong> Cat\'s orange-brown fur = HIGH red (bright). Blue sky = LOW red (dark). Orange paws glow bright. CNN uses this to detect warm, reddish objects.</p>',
+  g:'<p style="font-size:13px;color:var(--muted);line-height:1.8;"><strong style="color:#4fdbba">Green channel:</strong> Cat\'s fur has medium green (orange = high R + medium G + low B). Eye iris is bright green. Sky has medium green. Used to detect plants, grass, green objects.</p>',
+  b:'<p style="font-size:13px;color:var(--muted);line-height:1.8;"><strong style="color:#7c6af7">Blue channel:</strong> Sky background = HIGH blue (very bright). Cat\'s orange fur = VERY LOW blue (almost black). Eyes have some blue. Used to detect sky, water, cool objects.</p>',
+  all:'<p style="font-size:13px;color:var(--muted);line-height:1.8;"><strong style="color:var(--text)">All 3 combined</strong> = original colour. Orange fur = (high R, medium G, low B). Blue sky = (low R, low G, high B). Each kernel processes all 3 and sums the results.</p>'
+};
+const chCap={r:'Red channel — fur bright, sky dark',g:'Green channel — eyes bright, fur medium',b:'Blue channel — sky bright, fur dark',all:'Original — all 3 channels combined'};
+function showCh(ch,btn){
+  drawChannel(ch);
+  document.getElementById('chCaption').textContent=chCap[ch];
+  document.getElementById('chExplain').innerHTML=chExp[ch];
+  document.querySelectorAll('#s2 .ch-tab').forEach(b=>b.classList.remove('ra','ga','ba'));
+  if(ch==='r')btn.classList.add('ra');else if(ch==='g')btn.classList.add('ga');else if(ch==='b')btn.classList.add('ba');
+}
+
+/* PATCH CHANNEL */
+const patchInfo={
+  r:{vals:[5,2,6,4,3,4,3,9,2],clr:'247,106,106',lbl:'RED CHANNEL VALUES',exp:'These numbers = how much <strong style="color:#f76a6a">red</strong> in each pixel of this 3×3 patch. Value 9 = very bright red. Value 2 = barely any red. The same 3×3 area has separate Green and Blue grids.'},
+  g:{vals:[8,3,1,6,9,2,4,5,7],clr:'79,219,186',lbl:'GREEN CHANNEL VALUES',exp:'These numbers = how much <strong style="color:#4fdbba">green</strong> in each pixel. 9 = very green (eye iris area). 1 = almost no green. Completely separate grid from Red channel, same spatial area.'},
+  b:{vals:[2,7,4,5,1,8,3,6,2],clr:'124,106,247',lbl:'BLUE CHANNEL VALUES',exp:'These numbers = how much <strong style="color:#7c6af7">blue</strong> in each pixel. 8 = high blue (sky pixel). 1 = almost no blue (orange fur). Kernel has one slice per channel, processes all 3, sums result.'}
+};
+function patchCh(ch,btn){
+  const d=patchInfo[ch],mx=Math.max(...d.vals);
+  const grid=document.getElementById('patchGrid');grid.innerHTML='';
+  d.vals.forEach(v=>{
+    const c=document.createElement('div');c.className='mcell';
+    const a=0.1+0.65*(v/mx);
+    c.style.cssText='height:46px;font-family:var(--mono);background:rgba('+d.clr+','+a+');color:rgba('+d.clr+',1);border-color:rgba('+d.clr+',0.3);';
+    c.textContent=v;grid.appendChild(c);
+  });
+  document.getElementById('patchLabel').style.color='rgba('+d.clr+',1)';
+  document.getElementById('patchLabel').textContent=d.lbl;
+  document.getElementById('patchExplain').innerHTML='<p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0;">'+d.exp+'</p>';
+  document.querySelectorAll('#s2 button.ch-tab').forEach(b=>b.classList.remove('ra','ga','ba'));
+  btn.classList.add(ch+'a');
+}
+// init patch grid
+patchCh('r',document.querySelector('#s2 button.ch-tab'));
+
+/* 3 CHANNEL GRIDS */
+const sR=[[210,150,180],[190,200,180],[200,205,165]];
+const sG=[[130,90,100],[100,120,95],[110,115,85]];
+const sB=[[50,40,60],[40,60,45],[45,50,35]];
+function buildGrid(id,data,clr){
+  const el=document.getElementById(id);el.innerHTML='';
+  const mx=Math.max(...data.flat());
+  data.flat().forEach(v=>{
+    const d=document.createElement('div');d.className='ch-cell';
+    const a=0.1+0.7*(v/mx);
+    d.style.background='rgba('+clr+','+a+')';d.style.color=a>0.5?'#fff':'#aaa';d.textContent=v;el.appendChild(d);
+  });
+}
+buildGrid('rg3',sR,'231,76,60');buildGrid('gg3',sG,'39,174,96');buildGrid('bg3',sB,'41,128,185');
+
+/* SLIDING WINDOW */
+const srcData=[[5,2,6,8,2,0,1],[4,3,4,5,1,9,6],[3,9,2,4,7,7,6],[1,3,4,6,8,2,2],[8,4,6,2,3,1,8],[5,8,9,0,1,0,2],[9,2,6,6,3,6,2]];
+const kern=[[-1,0,1],[-1,1,1],[-1,-2,0]];
+const pos=[];for(let r=0;r<5;r++)for(let c=0;c<5;c++)pos.push([r,c]);
+let si=0;const ov=new Array(25).fill(null);
+function renderSlide(){
+  const[pr,pc]=pos[si];
+  const g=document.getElementById('slideGrid');g.innerHTML='';
+  for(let r=0;r<7;r++)for(let c=0;c<7;c++){
+    const d=document.createElement('div');
+    d.style.cssText='height:34px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;border:1px solid;';
+    const inK=r>=pr&&r<pr+3&&c>=pc&&c<pc+3;
+    d.style.background=inK?'rgba(124,106,247,0.25)':'#1c1c28';
+    d.style.borderColor=inK?'rgba(124,106,247,0.5)':'#2a2a3d';
+    d.style.color=inK?'#7c6af7':'#7a7a95';
+    d.textContent=srcData[r][c];g.appendChild(d);
+  }
+  let s=0;const lines=[];
+  for(let kr=0;kr<3;kr++){const row=[];for(let kc=0;kc<3;kc++){const v=srcData[pr+kr][pc+kc]*kern[kr][kc];s+=v;row.push('('+kern[kr][kc]+'x'+srcData[pr+kr][pc+kc]+')');}lines.push(row.join('+'));}
+  ov[si]=s;
+  document.getElementById('slideCalc').innerHTML=lines.map(l=>'<div>'+l+'</div>').join('')+'<div style="border-top:1px solid #2a2a3d;margin-top:6px;padding-top:6px;color:#f7c948;font-size:14px;">= '+s+'</div><div style="font-size:11px;margin-top:4px;color:'+(s>0?'#4fdbba':'#f76a6a')+';">'+(s>0?'Positive — feature present!':'Negative — no feature here')+'</div>';
+  document.getElementById('slidePos').textContent='Position ('+pr+','+pc+') — step '+(si+1)+' of '+pos.length;
+  const og=document.getElementById('outGrid');og.innerHTML='';
+  for(let i=0;i<25;i++){
+    const d=document.createElement('div');d.style.cssText='height:30px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--mono);border:1px solid;';
+    if(i===si){d.style.background='rgba(247,201,72,0.25)';d.style.borderColor='#f7c948';d.style.color='#f7c948';d.textContent=s;}
+    else if(ov[i]!==null){d.style.background=ov[i]>0?'rgba(79,219,186,0.12)':'rgba(247,106,106,0.1)';d.style.borderColor=ov[i]>0?'rgba(79,219,186,0.3)':'rgba(247,106,106,0.2)';d.style.color=ov[i]>0?'#4fdbba':'#f76a6a';d.textContent=ov[i];}
+    else{d.style.background='#1c1c28';d.style.borderColor='#2a2a3d';d.style.color='#2a2a3d';d.textContent='?';}
+    og.appendChild(d);
+  }
+}
+function slide(d){si=(si+d+pos.length)%pos.length;renderSlide();}
+renderSlide();
+
+/* FILTER TABS */
+function showF(name,btn){
+  document.querySelectorAll('.fp').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.f-tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById('fp-'+name).classList.add('active');btn.classList.add('active');
+}
+
+/* SUB STEPS */
+function showSub(i,btn){
+  document.querySelectorAll('.sp').forEach((s,j)=>s.classList.toggle('active',j===i));
+  document.querySelectorAll('.sub-btn').forEach((b,j)=>b.classList.toggle('active',j===i));
+  if(i===2)renderSlide();
+}
+
+/* OUTPUT BARS */
+const cls=[{n:'🐱 Tabby cat',p:96,c:'#4fdbba'},{n:'🦁 Lion',p:2,c:'#7c6af7'},{n:'🐯 Tiger',p:1,c:'#f7c948'},{n:'🦊 Fox',p:0.5,c:'#f76a6a'},{n:'🐕 Dog',p:0.3,c:'#888'},{n:'Other (995)',p:0.2,c:'#555'}];
+const bEl=document.getElementById('outputBars');
+cls.forEach((c,i)=>{const row=document.createElement('div');row.className='out-row';row.innerHTML='<div class="out-label">'+c.n+'</div><div class="out-bar-bg"><div class="out-bar" id="ob'+i+'" style="width:0;background:'+c.c+';">'+(c.p>=2?c.p+'%':'')+'</div></div><div class="out-pct" style="color:'+c.c+'">'+c.p+'%</div>';bEl.appendChild(row);});
+
+/* INTERSECTION OBSERVER */
+const obs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target);}});},{threshold:0.1});
+document.querySelectorAll('.section').forEach(s=>obs.observe(s));
+const lo=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){setTimeout(()=>{cls.forEach((c,i)=>setTimeout(()=>document.getElementById('ob'+i).style.width=c.p+'%',i*120));setTimeout(()=>{const w=document.getElementById('winnerBox');w.style.opacity='1';w.style.transform='scale(1)';},900);},300);lo.unobserve(e.target);}});},{threshold:0.3});
+lo.observe(document.getElementById('s8'));
+</script>
+</body>
+</html>
